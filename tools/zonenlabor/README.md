@@ -55,7 +55,28 @@ zweistellige Prozentpunkte, und das Testfenster ist genau ein Marktregime. Verei
 ist deshalb 75/25 als Standard **und** Walk-forward als zweiter Modus daneben, damit
 sichtbar wird, ob ein Sieger beides übersteht.
 
-## Lokal ansehen
+## Lokal benutzen (empfohlen)
+
+```bash
+pip install -e .                      # yfinance ist Repo-Abhaengigkeit
+python tools/zonenlabor/serve.py      # http://127.0.0.1:8765
+```
+
+Der Server liefert die Oberflaeche **und** `GET /api/prices?symbol=X` aus demselben
+Ursprung. Dadurch erscheint im Panel „Kursdaten" ein Ticker-Feld, und die Reihe
+laesst sich direkt abrufen statt per CSV. Auf `https://claude.ai` bleibt das Feld
+ausgeblendet — der Browser blockt dort den Zugriff auf `127.0.0.1` als Mixed Content.
+Gebunden ist nur an `127.0.0.1`, nicht ins Netz.
+
+Alternativ ohne Server eine CSV erzeugen und im Artefakt einlesen:
+
+```bash
+python tools/zonenlabor/fetch_prices.py --out ~/qs5l.csv
+```
+
+Beide Wege probieren dieselben Symbolkandidaten durch.
+
+## Nur die Datei ansehen
 
 Die Datei ist eine Artefaktquelle: sie beginnt direkt mit `<title>` und `<style>`,
 ohne `<!doctype>`/`<html>`/`<head>`/`<body>` — die ergänzt der Artefakt-Host beim

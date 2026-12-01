@@ -227,6 +227,19 @@ section.panel {
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .drop p { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
 
+.ticker-row {
+  margin-bottom: 16px; padding: 13px 15px; border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--good) 40%, var(--line));
+  background: color-mix(in srgb, var(--good) 7%, var(--panel-2));
+}
+.ticker-row .ctl { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
+input[type="text"] {
+  font: inherit; font-size: 13.5px; padding: 6px 11px; min-width: 150px;
+  font-family: "JetBrains Mono", monospace;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--panel); color: var(--ink);
+}
+
 textarea {
   width: 100%; min-height: 118px; resize: vertical;
   font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.5;
@@ -380,6 +393,14 @@ tbody tr { cursor: pointer; }
       <p>CSV mit Datum und Schlusskurs. Deutsches Format (Semikolon, Dezimalkomma, <code>TT.MM.JJJJ</code>) wird erkannt, ISO ebenso.</p>
     </div>
     <div class="panel-body">
+      <div class="ticker-row" id="ticker-row" hidden>
+        <span class="eyebrow">Lokaler Server erkannt — Ticker direkt abrufen</span>
+        <div class="ctl">
+          <input type="text" id="ticker" value="LQS5.L" spellcheck="false" aria-label="Yahoo-Ticker">
+          <button class="primary" id="ticker-load">Abrufen</button>
+          <span id="ticker-note" class="hint" style="margin:0;align-self:center"></span>
+        </div>
+      </div>
       <div class="data-grid">
         <div>
           <div class="drop" id="drop" tabindex="0" role="button" aria-label="CSV-Datei auswählen oder hierher ziehen">
@@ -1533,6 +1554,41 @@ $("#load-paste").addEventListener("click", () => {
   loadText(t);
 });
 $("#reset-demo").addEventListener("click", () => setSeries(demoSeries(), true));
+
+// Ticker-Abruf: nur sinnvoll, wenn die Seite vom lokalen Server kommt. Auf
+// claude.ai blockte der Browser den Zugriff auf 127.0.0.1 ohnehin als Mixed
+// Content — deshalb bleibt das Feld dort ausgeblendet statt kaputt sichtbar.
+const onLocalServer = location.protocol === "http:" &&
+  /^(127\.0\.0\.1|localhost|\[::1\])$/.test(location.hostname);
+if (onLocalServer) $("#ticker-row").hidden = false;
+
+function rowsToSeries(rows) {
+  return rows.map(([iso, c]) => {
+    const [y, m, d] = String(iso).split("-").map(Number);
+    return { d: new Date(Date.UTC(y, m - 1, d)), s: String(iso), c: +c };
+  }).filter((r) => r.d instanceof Date && !isNaN(r.d) && isFinite(r.c) && r.c > 0);
+}
+
+$("#ticker-load").addEventListener("click", async () => {
+  const btn = $("#ticker-load"), note = $("#ticker-note");
+  const sym = $("#ticker").value.trim();
+  if (!sym) { note.textContent = "Kein Ticker eingetragen."; return; }
+  btn.disabled = true;
+  note.innerHTML = `<span class="busy"><span class="spin"></span>${sym} …</span>`;
+  try {
+    const res = await fetch(`/api/prices?symbol=${encodeURIComponent(sym)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    const rows = rowsToSeries(data.rows || []);
+    if (rows.length < 10) throw new Error("Zu wenige Kurstage geliefert.");
+    setSeries(rows, false);
+    note.textContent = `${data.symbol}: ${rows.length} Bars`;
+  } catch (e) {
+    note.innerHTML = `<span style="color:var(--crit);font-weight:600">${e.message}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 let rt;
 new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(renderChart, 80); }).observe($("#chart").parentNode);
